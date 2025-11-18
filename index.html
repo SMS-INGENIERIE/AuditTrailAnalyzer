@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Convertisseur JSON vers Excel</title>
+
+  <!-- Bootstrap CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.7/dist/css/bootstrap.min.css" rel="stylesheet">
+
+  <!-- XLSX.js pour export Excel -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+</head>
+
+<body class="bg-light">
+  <div class="container my-4">
+    <div class="card shadow-sm">
+      <div class="card-body">
+        <h1 class="h4 fw-bold mb-4">Convertisseur JSON vers Excel</h1>
+
+        <textarea id="jsonInput" class="form-control mb-3" rows="8" placeholder="Collez ici votre JSON ou importez un fichier."></textarea>
+
+        <div class="row g-3 align-items-end mb-3">
+          <div class="col-lg-6">
+            <label for="fileInput" class="form-label">Importer depuis un fichier</label>
+            <input type="file" id="fileInput" accept=".json" class="form-control">
+          </div>
+          <div class="col-auto">
+            <button onclick="parseJson()" class="btn btn-primary">Analyser le JSON</button>
+          </div>
+         <div class="col-auto">
+            <button id="downloadExcel" class="btn btn-success d-none">Télécharger Excel</button>
+        </div>
+        </div>
+
+        <!-- Zone de drop -->
+        <div id="dropZone" class="border border-secondary rounded p-4 text-center text-muted mb-4 bg-white">
+          Glissez-déposez ici un fichier JSON
+        </div>
+
+        <!-- Table -->
+        <div id="tableContainer" class="table-responsive mb-3"></div>
+
+        <!-- Export -->
+        <button id="downloadExcel" class="btn btn-success d-none">Télécharger Excel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bootstrap Bundle JS -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.7/dist/js/bootstrap.bundle.min.js"></script>
+
+  <script>
+    let jsonData = [];
+    let currentFileName = "export"; // Nom par défaut
+
+
+    function parseJson() {
+      const input = document.getElementById('jsonInput').value;
+      try {
+        jsonData = JSON.parse(input);
+        if (!Array.isArray(jsonData)) throw new Error("Le JSON doit être un tableau d'objets.");
+        generateTable(jsonData);
+        document.getElementById('downloadExcel').classList.remove('d-none');
+      } catch (e) {
+        alert("Erreur de parsing JSON: " + e.message);
+      }
+    }
+
+    function generateTable(data) {
+        const container = document.getElementById('tableContainer');
+        container.innerHTML = '';
+
+        const table = document.createElement('table');
+        table.className = 'table table-bordered table-striped table-hover align-middle';
+        table.style.tableLayout = 'fixed'; // nécessaire pour le redimensionnement
+
+        const thead = document.createElement('thead');
+        const headerRow = document.createElement('tr');
+
+        const keys = Object.keys(data[0]);
+        keys.forEach((key, index) => {
+            const th = document.createElement('th');
+            th.style.position = 'relative';
+            th.style.width = '150px'; // largeur par défaut
+
+            const label = document.createElement('div');
+            label.innerHTML = `${key}<br>`;
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.className = 'form-control form-control-sm mt-1';
+            input.placeholder = `Filtrer ${key}`;
+            input.addEventListener('input', () => applyFilters());
+            label.appendChild(input);
+            th.appendChild(label);
+
+            // Poignée de redimensionnement
+            const resizer = document.createElement('div');
+            resizer.style.width = '5px';
+            resizer.style.height = '100%';
+            resizer.style.position = 'absolute';
+            resizer.style.top = '0';
+            resizer.style.right = '0';
+            resizer.style.cursor = 'col-resize';
+            resizer.style.userSelect = 'none';
+            th.appendChild(resizer);
+
+            makeResizable(th, resizer); // 🔧 activation
+
+            headerRow.appendChild(th);
+        });
+
+        thead.appendChild(headerRow);
+        table.appendChild(thead);
+
+        const tbody = document.createElement('tbody');
+        data.forEach(row => {
+            const tr = document.createElement('tr');
+            keys.forEach(key => {
+            const td = document.createElement('td');
+            td.textContent = row[key];
+            td.style.wordBreak = 'break-word';
+            tr.appendChild(td);
+            });
+            tbody.appendChild(tr);
+        });
+
+        table.appendChild(tbody);
+        container.appendChild(table);
+    }
+
+
+    function applyFilters() {
+      const table = document.querySelector('#tableContainer table');
+      const inputs = table.querySelectorAll('thead input');
+      const filters = Array.from(inputs).map(input => input.value.toLowerCase());
+
+      const rows = table.querySelectorAll('tbody tr');
+      rows.forEach(row => {
+        const cells = row.querySelectorAll('td');
+        const show = filters.every((filter, index) => {
+          return cells[index].textContent.toLowerCase().includes(filter);
+        });
+        row.style.display = show ? '' : 'none';
+      });
+    }
+
+    document.getElementById('downloadExcel').addEventListener('click', () => {
+      const worksheet = XLSX.utils.json_to_sheet(jsonData);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Feuille1');
+      let fileName = currentFileName.replace(/\.json$/i, '') + '.xlsx';
+      XLSX.writeFile(workbook, fileName);
+    });
+
+    function handleFileInput(file) {
+    currentFileName = file.name; // Stocke le nom du fichier
+      const reader = new FileReader();
+      reader.onload = function (event) {
+        document.getElementById('jsonInput').value = event.target.result;
+        parseJson();
+      };
+      reader.onerror = function () {
+        alert("Erreur de lecture du fichier");
+      };
+      reader.readAsText(file);
+    }
+
+    document.getElementById('fileInput').addEventListener('change', function (e) {
+      if (e.target.files.length > 0) {
+        handleFileInput(e.target.files[0]);
+      }
+    });
+
+    const dropZone = document.getElementById('dropZone');
+    dropZone.addEventListener('dragenter', e => {
+      e.preventDefault();
+      dropZone.classList.add('bg-info-subtle');
+    });
+    dropZone.addEventListener('dragover', e => e.preventDefault());
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('bg-info-subtle'));
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropZone.classList.remove('bg-info-subtle');
+      if (e.dataTransfer.files.length > 0) {
+        handleFileInput(e.dataTransfer.files[0]);
+      }
+    });
+
+    function makeResizable(th, resizer) {
+        let startX, startWidth;
+
+        resizer.addEventListener('mousedown', function (e) {
+            startX = e.pageX;
+            startWidth = parseInt(document.defaultView.getComputedStyle(th).width, 10);
+            document.documentElement.addEventListener('mousemove', mouseMoveHandler);
+            document.documentElement.addEventListener('mouseup', mouseUpHandler);
+            e.preventDefault();
+        });
+
+        function mouseMoveHandler(e) {
+            const newWidth = startWidth + (e.pageX - startX);
+            th.style.width = newWidth + 'px';
+        }
+
+        function mouseUpHandler() {
+            document.documentElement.removeEventListener('mousemove', mouseMoveHandler);
+            document.documentElement.removeEventListener('mouseup', mouseUpHandler);
+        }
+    }
+  </script>
+</body>
+
+</html>
